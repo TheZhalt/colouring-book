@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Colouring book</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Colouring book">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png"><link rel="manifest" href="manifest.json">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#ffcf3f;color:#2a1a4f;font:600 20px/1.45 -apple-system,system-ui,sans-serif;padding:24px}
+main{background:#fff;border-radius:32px;padding:32px;max-width:520px;width:100%;box-shadow:0 8px 0 #d9a92f}
+img{width:96px;height:96px;border-radius:22px;display:block}h1{font-size:30px;margin:18px 0 8px}p,ol{margin:0 0 16px;font-weight:500}ol{padding-left:1.3em}li{margin:6px 0}
+input,button{width:100%;font:inherit;border-radius:18px;padding:14px 18px}input{border:3px solid #cfc7e2;color:inherit;font-size:24px;letter-spacing:.06em}
+input:focus{outline:none;border-color:#7a45d8}button{border:0;background:#7a45d8;color:#fff;margin-top:14px}button:disabled{opacity:.5}#say{min-height:1.45em;margin:14px 0 0}
+</style></head><body><main><img src="icon.png" alt=""><h1>Colouring book</h1>
+<div id="add"><p>Put it on this iPad:</p><ol><li>Tap the Share button, the square with an arrow.</li><li>Tap Add to Home Screen, then Add.</li><li>Open Colouring book from its new icon.</li></ol></div>
+<form id="ask" hidden><p>Type your code. You only do this once.</p><input id="code" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Code" required><button id="go">Open the book</button><p id="say" role="status"></p></form>
+</main><script>
+/* Shared by the lock page and the app. The published files are encrypted; the code unlocks them once,
+   and the unlocked files are then kept on this iPad, where sw.js serves them with or without internet. */
+const Lock=(()=>{
+  const FILES='book-files',META='book-meta',at=n=>new URL('__'+n,new URL('./',location.href)).href;
+  const type=p=>p.endsWith('.html')?'text/html; charset=utf-8':p.endsWith('.js')?'text/javascript; charset=utf-8':p.endsWith('.json')?'application/json':'image/png';
+  const read=async n=>{const r=await(await caches.open(META)).match(at(n));return r?r.json():null};
+  const write=async(n,v)=>(await caches.open(META)).put(at(n),new Response(JSON.stringify(v)));
+  const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),text=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
+  const version=async()=>{const r=await fetch('version.json',{cache:'no-store'});if(!r.ok)throw Error('offline');return r.json()};
+  const derive=async(code,v)=>{const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(code.toLowerCase().replace(/[^a-z0-9]/g,'')),'PBKDF2',false,['deriveBits']);
+    return text(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:bytes(v.salt),iterations:v.rounds},k,256))};
+  const open=async(raw,name)=>{const r=await fetch('data/'+name);if(!r.ok)throw Error('offline');const b=new Uint8Array(await r.arrayBuffer());
+    const k=await crypto.subtle.importKey('raw',bytes(raw),'AES-GCM',false,['decrypt']);
+    try{return await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12)},k,b.subarray(12))}catch(e){throw Error('code')}};
+  /* fetches what this version needs and is not here yet; the new version takes over only once all of it is here */
+  const get=async(raw,v,step=()=>{})=>{
+    const list=JSON.parse(new TextDecoder().decode(await open(raw,v.list))),box=await caches.open(FILES),all=Object.entries(list);let n=0;step(0,all.length);
+    for(const[path,name]of all){if(!await box.match(at(name)))await box.put(at(name),new Response(await open(raw,name),{headers:{'content-type':type(path)}}));step(++n,all.length)}
+    await write('key',raw);await write('next',{v:v.v,list})};
+  const update=async()=>{const raw=await read('key');if(!raw)return false;const v=await version(),now=await read('next')||await read('current');if(now?.v===v.v)return!!await read('next');await get(raw,v);return true};
+  return{version,derive,get,update};
+})();
+
+const $=i=>document.getElementById(i),own=navigator.standalone||matchMedia('(display-mode: standalone)').matches||location.hash==='#here';
+$('add').hidden=own;$('ask').hidden=!own;
+$('ask').onsubmit=async e=>{e.preventDefault();const b=$('go'),say=t=>{$('say').textContent=t};b.disabled=true;say('Checking the code…');
+  try{
+    if(!navigator.serviceWorker)throw Error('old');
+    await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;
+    const v=await Lock.version();await Lock.get(await Lock.derive($('code').value,v),v,(n,all)=>say('Saving the drawings on this iPad: '+n+' of '+all));
+    try{await navigator.storage?.persist?.()}catch(e){}
+    location.reload();
+  }catch(e){console.error(e);b.disabled=false;say(e.message==='code'?'That code is not right. Check it and try again.':e.message==='old'?'This browser can’t keep the book offline. Open it in Safari and add it to the Home Screen.':'The drawings could not be saved. Check the internet connection and try again.')}
+};
+</script></body></html>

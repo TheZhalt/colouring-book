@@ -1,0 +1,1 @@
+{"name": "Colouring book", "short_name": "Colouring book", "id": "./", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#ffcf3f", "theme_color": "#ffcf3f", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}
