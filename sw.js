@@ -12,4 +12,4 @@ const serve=async(e,path)=>{
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);u.search=u.hash='';if(e.request.method!=='GET'||!u.href.startsWith(root))return;const p=u.href.slice(root.length);
-  if(p==='version.json'||p==='sw.js'||p.startsWith('data/'))return;e.respondWith(serve(e,p||'index.html'))});
+  if(p==='version.json'||p==='sw.js'||p.endsWith('.bin'))return;e.respondWith(serve(e,p||'index.html'))});

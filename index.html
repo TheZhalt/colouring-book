@@ -23,10 +23,10 @@ const Lock=(()=>{
   const read=async n=>{const r=await(await caches.open(META)).match(at(n));return r?r.json():null};
   const write=async(n,v)=>(await caches.open(META)).put(at(n),new Response(JSON.stringify(v)));
   const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),text=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
-  const version=async()=>{const r=await fetch('version.json',{cache:'no-store'});if(!r.ok)throw Error('offline');return r.json()};
+  const version=async()=>{const r=await fetch('version.json',{cache:'no-store'});if(!r.ok)throw Error(r.status===404?'missing':'server '+r.status);return r.json()};
   const derive=async(code,v)=>{const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(code.toLowerCase().replace(/[^a-z0-9]/g,'')),'PBKDF2',false,['deriveBits']);
     return text(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:bytes(v.salt),iterations:v.rounds},k,256))};
-  const open=async(raw,name)=>{const r=await fetch('data/'+name);if(!r.ok)throw Error('offline');const b=new Uint8Array(await r.arrayBuffer());
+  const open=async(raw,name)=>{const r=await fetch(name);if(!r.ok)throw Error(r.status===404?'missing':'server '+r.status);const b=new Uint8Array(await r.arrayBuffer());
     const k=await crypto.subtle.importKey('raw',bytes(raw),'AES-GCM',false,['decrypt']);
     try{return await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12)},k,b.subarray(12))}catch(e){throw Error('code')}};
   /* fetches what this version needs and is not here yet; the new version takes over only once all of it is here */
@@ -47,6 +47,6 @@ $('ask').onsubmit=async e=>{e.preventDefault();const b=$('go'),say=t=>{$('say').
     const v=await Lock.version();await Lock.get(await Lock.derive($('code').value,v),v,(n,all)=>say('Saving the drawings on this iPad: '+n+' of '+all));
     try{await navigator.storage?.persist?.()}catch(e){}
     location.reload();
-  }catch(e){console.error(e);b.disabled=false;say(e.message==='code'?'That code is not right. Check it and try again.':e.message==='old'?'This browser can’t keep the book offline. Open it in Safari and add it to the Home Screen.':'The drawings could not be saved. Check the internet connection and try again.')}
+  }catch(e){console.error(e);b.disabled=false;say(e.message==='code'?'That code is not right. Check it and try again.':e.message==='old'?'This browser can’t keep the book offline. Open it in Safari and add it to the Home Screen.':e.message==='missing'?'Some files are missing from the website. Upload all of them again, wait a few minutes and try again.':e.name==='QuotaExceededError'?'This iPad is too full to save the drawings. Free up some space and try again.':'The drawings could not be saved. Check the internet connection and try again. ('+e.name+': '+e.message+')')}
 };
 </script></body></html>
